@@ -15,6 +15,7 @@ FILES = (
     '준비패키지/release/data_dictionary.json',
     '준비패키지/share/synthetic_demo.csv',
     '준비패키지/share/test_upload.csv',
+    '준비패키지/share/lot_demo.csv',
 )
 
 

@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -170,6 +171,15 @@ class WorkflowEndToEnd(unittest.TestCase):
         self.assertTrue(demo["part_id"].is_unique)
         self.assertTrue(set(demo["actual_label"]) <= {0, 1})
         self.assertGreater(test["part_id"].duplicated().sum(), 0)    # 오류 행 포함
+        lot_file = self.share / "lot_demo.csv"
+        lot = pd.read_csv(lot_file)
+        info = json.loads((self.share / "synthetic_definition.json").read_text(encoding="utf-8"))["files"]["lot_demo.csv"]
+        self.assertEqual(hashlib.sha256(lot_file.read_bytes()).hexdigest(), info["sha256"])
+        self.assertTrue(lot["lot_id"].notna().all())
+        self.assertEqual(lot["part_id"].tolist(), test["part_id"].tolist())
+        for feature, unit in info["units"].items():
+            self.assertIn(unit, ("MPa", "cm"))
+            pd.testing.assert_series_equal(lot[feature] * 10, test[feature], check_dtype=False, check_exact=False, atol=1e-8)
 
     def test_7_resume_refuses_finished(self):
         r = self.py("run.py", "--resume", "t1", "--stages", "model", check=False)

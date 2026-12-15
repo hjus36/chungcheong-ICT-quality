@@ -11,6 +11,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'API tests failed.' }
     & $python -m unittest tests.test_public_demo
     if ($LASTEXITCODE -ne 0) { throw 'Public demo tests failed.' }
+    & $python -m unittest tests.test_inspection_match
+    if ($LASTEXITCODE -ne 0) { throw 'Inspection match tests failed.' }
     & $python -u tests/verify_restart.py
     if ($LASTEXITCODE -ne 0) { throw 'Restart test failed.' }
     if ($Workflow) {

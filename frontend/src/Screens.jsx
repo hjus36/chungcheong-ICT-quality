@@ -18,10 +18,12 @@ export function Home({go, example, busy}) {
   </div>
 }
 
-export function ReviewPanel({row, fmt, date, label, onDetail}) {
+export function ReviewPanel({row, hasLots, fmt, cycleRange, label, onDetail}) {
   if(!row)return null;
   const deviations=row.outside_training_reference||[];
-  return <aside className="review-side"><div className="review-top"><small>선택한 부품</small><h2>{row.part_id??row.batch_id}</h2><p>사이클　{date(row.cycle_start_at)} – {date(row.cycle_end_at)}{row.material?`　·　${row.material}`:''}</p>
+  return <aside className="review-side"><div className="review-top"><small>선택한 부품</small><h2>{row.part_id??row.batch_id}</h2>
+    {hasLots&&<span className="review-lot">LOT 번호　{row.lot_id||'미지정'}</span>}
+    <p>사이클　{cycleRange(row)}{row.material?`　·　${row.material}`:''}</p>
     <div className="readout"><div>모델 위험 점수<strong>{fmt(row.risk_score)}</strong><b>{row.review_priority}</b></div><div className="gauge" aria-hidden="true" style={{'--score':(Math.max(0,Math.min(1,row.risk_score))*100)+'%'}}><span>0 – 1</span></div></div><small>검토 우선순위 참고용 · 보정된 추정 확률</small></div>
     <div className="review-bottom"><h3>참고 구간을 벗어난 항목</h3><small>학습 정상 부품 5~95% 구간 · 공정 규격 아님</small>{deviations.slice(0,3).map(d=><p key={d.feature}>{label(d.feature)}<b>{d.direction||'이탈'}</b></p>)}{!deviations.length&&<p>참고 구간 이탈 없음</p>}<button onClick={()=>onDetail(row)}>부품 상세 보기 ›</button></div></aside>
 }

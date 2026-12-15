@@ -6,6 +6,7 @@
 만드는 파일
 - synthetic_demo.csv         정상 형식 120행 (공개 데모 기본 자료)
 - test_upload.csv            20행 + 검증 오류 행 (업로드 검증 확인용)
+- lot_demo.csv               동일한 합성 부품에 LOT와 입력 단위 변경을 적용한 대조용 파일
 - synthetic_definition.json  생성 규칙·범위·해시 (재현용)
 """
 from __future__ import annotations
@@ -102,6 +103,27 @@ def sha(p):
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 
+def make_lot_demo(test, dictionary):
+    """Keep the same parts, labels and intentional errors for a paired unit test."""
+    lot = test.copy()
+    # Give every material a separate synthetic batch per ten cycles.
+    batches = {
+        part: f"LOT-{material}-{i // 10 + 1:02}"
+        for i, (part, material) in enumerate(
+            test.drop_duplicates("part_id")[["part_id", "material"]].itertuples(index=False, name=None)
+        )
+    }
+    lot.insert(1, "lot_id", lot["part_id"].map(batches))
+    units = {}
+    for feature in dictionary["features"]:
+        name, unit = feature["name"], feature["unit"]
+        if unit in ("bar", "mm"):
+            # Generator rounds canonical values to four decimals. Keep the fifth digit.
+            lot[name] = (lot[name] / 10).round(5)
+            units[name] = {"bar": "MPa", "mm": "cm"}[unit]
+    return lot, units
+
+
 def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -123,17 +145,21 @@ def main(argv=None):
     if (scfg.get("label") or {}).get("enabled", True):
         demo, test = add_label(demo, bundle, rng), add_label(test, bundle, rng)
     test = pd.concat([test, error_rows(test, dictionary, scfg.get("error_rows") or [])], ignore_index=True)
+    lot, units = make_lot_demo(test, dictionary)
 
     a.out.mkdir(parents=True, exist_ok=True)
     demo.to_csv(a.out / "synthetic_demo.csv", index=False, encoding="utf-8-sig", lineterminator="\n")
     test.to_csv(a.out / "test_upload.csv", index=False, encoding="utf-8-sig", lineterminator="\n")
+    lot.to_csv(a.out / "lot_demo.csv", index=False, encoding="utf-8-sig", lineterminator="\n")
     definition = {
         "notice": "합성 자료이며 실측이 아니다. 원본 행을 복사하거나 섞지 않았다. actual_label은 모델 위험도로 뽑은 가상값이다.",
         "release_version": dictionary["version"], "data_source": dictionary["synthetic_source"],
         "config": scfg, "ranges": {k: {"low": v[0], "high": v[1]} for k, v in rngs.items()},
         "files": {"synthetic_demo.csv": {"rows": len(demo), "sha256": sha(a.out / "synthetic_demo.csv")},
                   "test_upload.csv": {"rows": len(test), "error_rows": scfg.get("error_rows") or [],
-                                      "sha256": sha(a.out / "test_upload.csv")}},
+                                      "sha256": sha(a.out / "test_upload.csv")},
+                  "lot_demo.csv": {"rows": len(lot), "error_rows": scfg.get("error_rows") or [], "units": units,
+                                   "sha256": sha(a.out / "lot_demo.csv")}},
     }
     (a.out / "synthetic_definition.json").write_text(json.dumps(definition, ensure_ascii=False, indent=2),
                                                      encoding="utf-8", newline="\n")

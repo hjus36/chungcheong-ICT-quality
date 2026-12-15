@@ -1,0 +1,91 @@
+/* Data intake and LOT inspection use the existing dashboard palette. */
+.forest .sample-links { gap:12px 18px; }
+.forest .sample-links span { color:var(--muted); flex-basis:100%; font-size:12px; }
+.forest .sample-links button { color:var(--green); font-size:13px; }
+.forest .sample-links .lot-example { background:var(--pale); padding:9px 14px; border-radius:9px; }
+.forest .sample-links .lot-example:hover { background:#dbeadc; }
+.forest .guide-card p, .forest .guide-card a { font-size:13px; }
+.example-downloads { display:flex; flex-wrap:wrap; column-gap:18px; }
+.forest .card-head>div, .forest .page-head>div, .detail-head>div { min-width:0; overflow-wrap:anywhere; }
+.forest .upload-grid { align-items:start; }
+.forest .mapping-table { max-height:none; }
+.forest .mapping-table select { font-size:13px; max-width:340px; }
+.forest .mapping-table td:nth-child(2) { width:32%; }
+.forest .card-actions { font-size:13px; color:var(--muted); }
+
+.input-units { margin-bottom:22px; padding:16px 20px; border-radius:12px; background:#f3f7f2; }
+.input-units h4, .unit-path, .normalized-heading, .unit-field, .unit-field label,
+.lot-scope, .lot-scope label, .lot-scope label span, .lot-counts {
+  display:flex; align-items:center; gap:10px;
+}
+.input-units h4, .normalized-heading h4 { font-size:16px; margin-bottom:0; color:var(--green); }
+.input-units p, .normalized-preview p { margin:5px 0 12px; font-size:13px; word-break:keep-all; }
+.unit-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:12px 32px; }
+.unit-field { flex-wrap:wrap; gap:6px 14px; }
+.unit-field label { font-weight:600; }
+.unit-field select { min-width:96px; padding:7px 10px; border-color:#cbdccd; color:var(--green); }
+.forest .unit-field small { color:var(--green); font-variant-numeric:tabular-nums; }
+.normalized-preview { margin:22px 0; }
+.normalized-heading { flex-wrap:wrap; }
+.normalized-heading span { display:inline-block; font-size:12px; padding:4px 10px; border-radius:6px; color:var(--green); background:var(--pale); }
+.normalized-preview td, .normalized-preview th, .model-inputs td, .model-inputs th { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.normalized-preview :is(td,th):nth-child(n+3), .model-inputs :is(td,th):nth-child(n+2) { text-align:right; }
+.unit-path { gap:6px; color:var(--muted); }
+.unit-path b { color:var(--green); }
+.forest .error-table { max-height:400px; }
+.error-table td { overflow-wrap:anywhere; }
+
+.lot-scope { background:#fff; border-radius:16px; justify-content:space-between; padding:16px 24px; margin-bottom:18px; flex-wrap:wrap; gap:18px; }
+.lot-scope label { min-width:0; color:var(--green); font-weight:600; gap:16px; }
+.lot-scope label span { white-space:nowrap; }
+.lot-scope select { min-width:0; width:220px; padding:9px 12px; border-color:#cbdccd; color:var(--green); text-overflow:ellipsis; }
+.lot-counts { gap:24px; font-size:13px; color:var(--muted); }
+.lot-counts span { white-space:nowrap; }
+.lot-counts b { margin-left:6px; font-size:19px; color:var(--green); font-variant-numeric:tabular-nums; }
+.lot-counts span:nth-child(2) b { color:#984a22; }
+.lot-counts span+span { border-left:1px solid #e5ebe5; padding-left:24px; }
+.part-lot { display:block; margin-top:1px; overflow-wrap:anywhere; max-width:150px; }
+.review-lot { display:inline-block; padding:3px 10px; background:#ffffff15; border-radius:6px; font-size:13px; color:#eaf8eb; overflow-wrap:anywhere; margin-top:4px; }
+.forest .review-grid .card-head { flex-wrap:wrap; }
+.forest .review-grid .card-head>div { flex:1 1 140px; }
+.forest .review-grid .table-tools { flex-wrap:wrap; }
+.forest .review-grid td { padding-block:10px; }
+.forest .review-grid td:first-child { min-width:110px; }
+.forest .record-footer, .forest .metric small { overflow-wrap:anywhere; }
+.forest .model-inputs { margin:0 0 24px; }
+.forest .model-inputs h3 { margin-bottom:12px; }
+.forest .model-inputs td { font-size:13px; padding:12px; }
+.model-inputs small { display:block; margin-top:3px; }
+.forest .detail-panel dl { font-size:13px; }
+.forest .detail-panel dt { color:var(--muted); }
+.forest .detail-panel dd { color:var(--ink); }
+
+@media(max-width:850px) {
+  .lot-scope { justify-content:flex-start; }
+  .lot-scope label { width:100%; }
+  .lot-scope select { flex:1; }
+  .lot-counts { flex:1; justify-content:space-between; }
+  .forest .mapping-table { overflow:visible; }
+  .mapping-table thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+  .mapping-table :is(table,tbody) { display:block; }
+  .mapping-table tr { display:grid; gap:5px 10px; grid-template-columns:minmax(0,1fr) auto; border-bottom:1px solid #e7ece7; padding:11px 0; }
+  .forest .mapping-table td { display:block; min-width:0; padding:0; border:0; overflow-wrap:anywhere; }
+  .forest .mapping-table td:nth-child(2) { grid-column:1/-1; grid-row:2; width:100%; }
+  .forest .mapping-table td:nth-child(3) { grid-column:1/-1; font-size:12px; color:var(--muted); }
+  .forest .mapping-table td:nth-child(4) { grid-column:2; grid-row:1; }
+  .forest .mapping-table select { min-width:0; max-width:100%; padding:10px 8px; }
+}
+@media(max-width:620px) {
+  .forest .card-head { flex-wrap:wrap; }
+  .forest .step-rail button { font-size:12px; padding-inline:1px; }
+  .lot-scope, .input-units { padding:15px; }
+  .lot-counts { gap:8px; font-size:12px; }
+  .lot-counts b { display:block; margin:1px 0 0; font-size:18px; }
+  .lot-counts span+span { padding-left:12px; }
+  .unit-field label { flex:1; justify-content:space-between; }
+  .unit-field small { flex-basis:100%; text-align:right; }
+  .forest .deviations { grid-template-columns:1fr; }
+  .forest .deviations b { overflow-wrap:anywhere; }
+  .forest .readout strong { font-size:clamp(30px,10vw,44px); }
+  .forest .gauge { width:88px; }
+}

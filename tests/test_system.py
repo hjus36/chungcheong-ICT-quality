@@ -43,10 +43,11 @@ class SystemTests(unittest.TestCase):
         dest.mkdir(parents=True, exist_ok=True)
         (dest / 'api_measurements.json').write_text(json.dumps(cls.metrics, indent=2), encoding='utf-8')
 
-    def post(self, endpoint, df=None, mapping=None, name='test.csv', raw=None):
+    def post(self, endpoint, df=None, mapping=None, name='test.csv', raw=None, units=None):
         if raw is None: raw = (self.df if df is None else df).to_csv(index=False).encode('utf-8-sig')
-        return self.client.post(endpoint, files={'file': (name, raw)},
-                                data={'mapping': json.dumps(mapping or {}, ensure_ascii=False)})
+        form = {'mapping': json.dumps(mapping or {}, ensure_ascii=False)}
+        if units is not None: form['units'] = json.dumps(units, ensure_ascii=False)
+        return self.client.post(endpoint, files={'file': (name, raw)}, data=form)
 
     def test_01_full_upload_validation_prediction_history_export(self):
         n = len(self.df)
@@ -127,7 +128,7 @@ class SystemTests(unittest.TestCase):
             self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual(self.post('/validate', self.df.drop(columns=self.REQ[0])).status_code, 422)
 
-    def test_06_no_unit_conversion_and_range_check(self):
+    def test_06_default_model_units_and_range_check(self):
         schema = self.client.get('/schema').json()
         spec = {x['name']: x for x in schema['fields'] if x['kind'] == 'feature'}
         self.assertEqual(set(spec), set(self.F))
@@ -137,6 +138,8 @@ class SystemTests(unittest.TestCase):
         self.assertEqual(self.post('/validate', d).json()['error_rows'], 1)
         r = self.post('/predict', self.df.head(1)).json()
         self.assertEqual(r['units'], {x: spec[x]['unit'] for x in self.F})
+        self.assertEqual(r['input_units'], r['units'])
+        self.assertEqual(r['lot_count'], 0)
 
     def test_07_label_is_excluded_from_inference(self):
         d = self.df.head(4).copy(); d['actual_label'] = [1, 1, 0, 0]
@@ -228,6 +231,75 @@ class SystemTests(unittest.TestCase):
         cmp, test = p['summary']['label_comparison'], service.model_info()['test']
         self.assertEqual([cmp[k] for k in ('tp', 'fn', 'fp', 'tn')], [test[k] for k in ('tp', 'fn', 'fp', 'tn')])
         self.assertNotIn('가상', cmp['note'])
+
+    def test_14_units_applied_before_validation_and_prediction(self):
+        pressure, stroke = 'DXP_HoldingPressure1', 'CALC_InjectionStroke'
+        fields = {x['name']: x for x in self.client.get('/schema').json()['fields']}
+        self.assertEqual(fields[pressure]['input_units'], {'bar': 1, 'MPa': 10, 'kPa': .01, 'Pa': .00001})
+        self.assertEqual(fields[stroke]['input_units'], {'mm': 1, 'cm': 10, 'm': 1000, 'µm': .001})
+        df = self.df.head(1).copy()
+        df[pressure], df[stroke] = 98.9, 150
+        expected = self.post('/predict', df).json()['results'][0]
+        for pu, pv, su, sv in [('MPa', 9.89, 'cm', 15), ('kPa', 9890, 'm', .15), ('Pa', 9890000, 'µm', 150000)]:
+            with self.subTest(pressure=pu, stroke=su):
+                df[pressure], df[stroke] = pv, sv
+                units = {pressure: pu, stroke: su}
+                validation = self.post('/validate', df, units=units).json()
+                self.assertEqual(validation['preview'], [{pressure: 98.9, stroke: 150}])
+                result = self.post('/predict', df, units=units).json()
+                self.assertEqual(validation['input_units'], units)
+                self.assertEqual(result['unit_factors'], {f: fields[f]['input_units'][u] for f, u in units.items()})
+                row = result['results'][0]
+                self.assertEqual(row['original_numeric_features'], {pressure: pv, stroke: sv})
+                for key in ('features', 'risk_score', 'outside_training_reference', 'review_priority'):
+                    self.assertEqual(row[key], expected[key])
+        df[pressure], df[stroke] = 501, 2
+        self.assertEqual(self.post('/validate', df, units={pressure: 'MPa'}).json()['error_rows'], 1)
+        self.assertEqual(self.post('/predict', df, units={pressure: 'MPa'}).status_code, 422)
+        df[pressure] = 500
+        self.assertEqual(self.post('/predict', df, units={pressure: 'MPa'}).status_code, 200)
+
+    def test_15_invalid_units_and_lot_feature_mappings_are_rejected(self):
+        pressure = 'DXP_HoldingPressure1'
+        for endpoint in ('/validate', '/predict'):
+            for units in ({pressure: 'cm'}, {pressure: 'psi'}, {pressure: 10}, {'lot_id': 'bar'}, ['MPa']):
+                with self.subTest(endpoint=endpoint, units=units):
+                    self.assertEqual(self.post(endpoint, units=units).status_code, 422)
+            for alias in ('lot_id', 'LOT', 'LOT_NO', '로트번호'):
+                df = self.df.head(1).rename(columns={pressure: alias})
+                self.assertEqual(self.post(endpoint, df, mapping={alias: pressure}).status_code, 422)
+
+    def test_16_lot_aliases_blanks_and_explicit_exclusion(self):
+        data = self.df.head(4).copy()
+        lots = ['001', '001', '002', '']
+        for name in ('lot_id', 'LOT', 'LOT_NO', 'Lot ID', '로트번호'):
+            df = data.assign(**{name: lots})
+            self.assertEqual(self.post('/preview', df).json()['suggested_mapping'][name], 'lot_id')
+            self.assertEqual(self.post('/validate', df).json()['lot_count'], 2)
+            self.assertEqual(self.post('/validate', df, mapping={name: ''}).json()['lot_count'], 0)
+        buf = BytesIO()
+        df.to_excel(buf, index=False)
+        result = self.post('/predict', name='lots.xlsx', raw=buf.getvalue()).json()
+        self.assertEqual([r['lot_id'] for r in sorted(result['results'], key=lambda x: x['row'])], lots)
+        url = f"/runs/{result['run_id']}/export"
+        for lot, count in [('001', 2), ('', 1), ('1', 0)]:
+            exported = self.client.get(url, params={'lot_id': lot})
+            rows = pd.read_csv(BytesIO(exported.content), dtype=str, keep_default_na=False)
+            self.assertEqual(rows['LOT_ID'].tolist(), [lot] * count)
+        df.loc[2, 'part_id'] = df.loc[1, 'part_id']
+        result = self.post('/validate', df).json()
+        self.assertEqual([r['lot_id'] for r in result['errors']], ['001', '002'])
+        self.assertEqual(result['lot_count'], 1)
+
+    def test_17_lot_mapping_does_not_affect_predictions_and_export_is_safe(self):
+        data = self.df.head(3).copy()
+        expected = self.post('/predict', data).json()
+        data['생산번호'] = ['=1+1', 'PP-01', 'PP-02']
+        result = self.post('/predict', data, mapping={'생산번호': 'lot_id'}).json()
+        self.assertEqual([r['risk_score'] for r in expected['results']], [r['risk_score'] for r in result['results']])
+        self.assertEqual(result['summary'], expected['summary'])
+        blob = self.client.get(f"/runs/{result['run_id']}/export").content
+        self.assertIn("'=1+1", pd.read_csv(BytesIO(blob))['LOT_ID'].tolist())
 
 if __name__ == '__main__':
     result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(SystemTests))

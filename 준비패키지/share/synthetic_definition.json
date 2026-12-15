@@ -55,6 +55,21 @@
         "bad_label"
       ],
       "sha256": "63f27e95d60387255ae1af8b9297391fbaeeede3db54149d78ea472dcd878060"
+    },
+    "lot_demo.csv": {
+      "rows": 25,
+      "error_rows": [
+        "duplicate_part_id",
+        "out_of_range",
+        "missing_required",
+        "bad_timestamp",
+        "bad_label"
+      ],
+      "units": {
+        "DXP_HoldingPressure1": "MPa",
+        "CALC_InjectionStroke": "cm"
+      },
+      "sha256": "13dd67f508a28a0e5a62b16c4868ba9b35510b950900214d89c11e35e4ba8bc5"
     }
   }
 }

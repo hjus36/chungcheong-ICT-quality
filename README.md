@@ -10,6 +10,16 @@
 
 현재 단계는 **연구용 MVP**입니다. 공개 실험 자료 안에서 검증했으며, 실제 기업 현장 성능과 효과는 입증하지 않았습니다.
 
+## 생산 LOT별 시연
+
+**데이터 업로드 → LOT·단위 변환 예제 → 데이터 검증 → 19행 분석 및 저장**을 순서대로 누릅니다. 파일 없이 직접 시연할 수 있습니다.
+
+- 합성 예제 25행 중 오류 6행을 제외하면 4개 LOT의 부품 19개가 남습니다. 우선 검토 대상은 8개입니다.
+- **LOT-ABS-01 → UPL-0127 → 부품 상세 보기**에서 보압 원본 1.16093 MPa와 변환값 11.6093 bar를 비교합니다. 사출 거리의 빈칸은 학습 중앙값으로 대체됩니다.
+- **LOT 결과 CSV**에는 선택한 LOT의 부품 4개만 담깁니다. LOT와 품질 판정은 예측에 쓰지 않습니다. 실측 검사표는 공개 서버에 올리지 마세요.
+
+[실험일별 탐지율 분석](docs/12_실험일별_탐지율_분석.md) · [별도 검사표와 오프라인 대조](docs/13_검사표_대조.md)
+
 ## 주요 기능
 
 | 기능 | 구현 내용 |
@@ -39,7 +49,7 @@ flowchart LR
     DB --> UI
 ```
 
-서비스는 특징·단위·허용 범위·결측 규칙을 코드에 두지 않고 `준비패키지/release/`에서 읽습니다. 새 모델은 학습 → 승격 → 서버 재시작으로 반영되며 서비스 코드를 고치지 않습니다. 설계: [문서 02](docs/02_시스템_설계서.md), [WORKFLOW.md](ml_workflow/WORKFLOW.md).
+서비스는 특징·기준 단위·허용 범위·결측 규칙을 `준비패키지/release/`에서 읽습니다. 새 모델은 학습 → 승격 → 서버 재시작으로 반영되며 서비스 코드를 고치지 않습니다. 설계: [문서 02](docs/02_시스템_설계서.md), [WORKFLOW.md](ml_workflow/WORKFLOW.md).
 
 ## 설치·실행 — Windows
 
@@ -82,9 +92,10 @@ powershell -ExecutionPolicy Bypass -File .\scripts\train.ps1 -Run im_v3 -Resume 
 | `part_id`, `cycle_start_at`, `cycle_end_at`, `data_source` | ✓ | 부품 ID, `YYYY-MM-DD HH:MM:SS`, `ProBayes_IM_v2` 또는 `synthetic_im` |
 | `DXP_HoldingPressure1` | ✓ | 1단계 보압 실제값, bar, 0~5000 |
 | `CALC_InjectionStroke` |  | 사출 스트로크, mm, 0~1000 (비면 대체) |
+| `lot_id` |  | 생산 묶음 번호. 검색·추적 전용 |
 | `material`, `actual_label` |  | 재료, 실제 판정 0/1 |
 
-단위 변환은 하지 않습니다. 기준 파일은 워크플로우가 생성한 `준비패키지/release/data_dictionary.json`이며 모델이 바뀌면 함께 바뀝니다. [문서 05](docs/05_API_DB_명세서.md), [문서 10 데이터 사전](docs/10_자료_출처와_데이터사전.md).
+보압은 bar·MPa·kPa·Pa 중에서, 사출 거리는 mm·cm·m·µm 중에서 열마다 원본 단위를 선택합니다. bar와 mm로 변환한 뒤 허용 범위를 검사합니다. 기준 파일은 워크플로우가 생성한 `준비패키지/release/data_dictionary.json`이며 모델이 바뀌면 함께 바뀝니다. [문서 05](docs/05_API_DB_명세서.md), [문서 10 데이터 사전](docs/10_자료_출처와_데이터사전.md).
 
 ## 데이터
 
@@ -122,7 +133,7 @@ ml_workflow/              학습 워크플로우 — 설정(YAML), 단계별 코
   app.py                  FastAPI 진입점
   quality_service.py      입력 계약 검증·추론·SQLite 이력
   release/                승격된 모델·데이터 사전·공개 벤치마크·승격 기록
-  share/                  합성 예제 (데모 120행, 오류 포함 업로드 예제, 생성 정의)
+  share/                  합성 예제 (데모 120행, 오류 포함 예제, LOT·단위 변환 예제, 생성 정의)
   local/                  실측 예제 — 승격 때 생성, git 제외
 frontend/                 React 소스·빌드 dist·브라우저 테스트
 scripts/                  setup · start · train · test (PowerShell), 공개 배포 패키지, 저장소 감사
@@ -134,11 +145,11 @@ DATA_USAGE.md             데이터 출처·라이선스·공유 범위
 ## 테스트
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\test.ps1            # 릴리스 무결성, API 13, 공개 모드 4, 재시작
+powershell -ExecutionPolicy Bypass -File .\scripts\test.ps1            # 릴리스 무결성, API 17, 공개 모드 5, 검사표 대조 5, 재시작
 powershell -ExecutionPolicy Bypass -File .\scripts\test.ps1 -Workflow  # + 워크플로우 종단 11 (setup.ps1 -Train 필요)
 ```
 
-브라우저 테스트(16개, 실측 예제 흐름은 파일이 있을 때만)는 서버를 8766에 띄운 뒤 `test.ps1 -Browser`. 결과: [문서 07](docs/07_검증_결과보고서.md).
+브라우저 테스트(로컬·공개 모드별 최대 20개, 실측 예제 흐름은 파일이 있을 때만)는 서버를 8766에 띄운 뒤 `test.ps1 -Browser`. 결과: [문서 07](docs/07_검증_결과보고서.md).
 
 ## 기술 스택
 

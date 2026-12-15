@@ -51,6 +51,39 @@ class PublicDemoTests(unittest.TestCase):
         exported = self.client.get('/runs/' + result['run_id'] + '/export')
         self.assertEqual(len(pd.read_csv(BytesIO(exported.content))), 120)
 
+    def test_lot_demo_matches_baseline_and_preserves_units_through_export(self):
+        self.assertTrue(self.client.get('/schema').json()['sample_availability']['lot'])
+        raw = self.client.get('/sample?kind=lot').content
+        self.assertEqual(raw, (service.SHARE / 'lot_demo.csv').read_bytes())
+        pressure, stroke = 'DXP_HoldingPressure1', 'CALC_InjectionStroke'
+        units = {pressure: 'MPa', stroke: 'cm'}
+        request = {'files': {'file': ('lot_demo.csv', raw)}, 'data': {'units': json.dumps(units)}}
+        preview = self.client.post('/validate', **request).json()
+        self.assertEqual([preview[k] for k in ('input_rows', 'valid_rows', 'error_rows', 'lot_count')], [25, 19, 6, 4])
+        result = self.client.post('/predict', **request).json()
+        baseline = self.client.post('/predict', files={'file': ('test_upload.csv', self.client.get('/sample?kind=test').content)}).json()
+        self.assertEqual(result['summary'], baseline['summary'])
+        for key in ('part_id', 'risk_score', 'review_priority', 'imputed_columns', 'outside_training_reference'):
+            self.assertEqual([r[key] for r in result['results']], [r[key] for r in baseline['results']])
+        self.assertEqual(result['input_units'], units)
+        self.assertEqual(result['units'], {pressure: 'bar', stroke: 'mm'})
+        self.assertEqual(result['lot_count'], 4)
+        self.assertEqual(result['data_scope'], 'synthetic_im')
+        url = '/runs/' + result['run_id']
+        self.assertEqual(self.client.get(url).json(), result)
+        selected = self.client.get(url + '/export', params={'lot_id': 'LOT-ABS-01'})
+        rows = pd.read_csv(BytesIO(selected.content))
+        self.assertEqual(set(rows['LOT_ID']), {'LOT-ABS-01'})
+        self.assertEqual(len(rows), 4)
+        row = rows.loc[rows['부품_ID'] == 'UPL-0127'].iloc[0]
+        self.assertEqual([row[f'{pressure}_{k}'] for k in ('원본값', '원본단위', '모델입력값', '모델단위')],
+                         [1.16093, 'MPa', 11.6093, 'bar'])
+        self.assertTrue(pd.isna(row[f'{stroke}_원본값']))
+        self.assertTrue(pd.isna(row[f'{stroke}_모델입력값']))
+        self.assertIn(stroke, row['결측대체'])
+        errors = self.client.get(url + '/export', params={'kind': 'errors', 'lot_id': 'LOT-PP-03'})
+        self.assertEqual(pd.read_csv(BytesIO(errors.content))['LOT_ID'].tolist(), ['LOT-PP-03'] * 3)
+
     def test_free_tier_row_limit_for_csv_and_xlsx(self):
         df = pd.DataFrame({'example': range(501)})
         for name in ('too_many.csv', 'too_many.xlsx'):
